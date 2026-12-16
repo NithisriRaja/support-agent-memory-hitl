@@ -195,7 +195,7 @@ def test_repeated_fact_is_stored_once(open_service):
 
 
 def domo(handler):
-    return DomoLLM("https://acme.domo.com/", "secret", "m1", httpx.MockTransport(handler))
+    return DomoLLM("https://acme.domo.com/api", "secret", "m1", httpx.MockTransport(handler))
 
 
 def test_domo_request_and_parse():
@@ -235,8 +235,14 @@ def test_domo_failure_falls_back_to_rules(status, body, capsys):
     assert "warning" in warning and "secret" not in warning
 
 
+@pytest.mark.parametrize("url", ["http://acme.domo.com", "https://domo.com.evil.test", "acme"])
+def test_key_is_only_sent_to_domo(url):
+    with pytest.raises(ValueError):
+        DomoLLM(url, "secret")
+
+
 def test_half_configured_domo_is_an_error(monkeypatch):
-    monkeypatch.setenv("DOMO_INSTANCE", "acme")
-    monkeypatch.delenv("DOMO_DEVELOPER_TOKEN", raising=False)
+    monkeypatch.setenv("DOMO_BASE_URL", "https://acme.domo.com/api")
+    monkeypatch.delenv("DOMO_API_KEY", raising=False)
     with pytest.raises(ValueError):
         llm_from_env()

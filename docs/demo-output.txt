@@ -1,49 +1,49 @@
 
 === 1. Customer shares a preference (saved to long-term memory)
 > support_agent chat --customer C001 --thread monday "I prefer WhatsApp messages in the evening."
-[process 6616 | understanding: offline rules]
+[process 21772 | understanding: Domo AI]
 Agent: Thanks, I'll remember that.
 
 === 2. Customer asks for a refund: the graph PAUSES
 > support_agent chat --customer C001 --thread refund-1 "My headphones crackle. I want a refund for ORD-1001"
-[process 5148 | understanding: offline rules]
+[process 19740 | understanding: Domo AI]
 Agent: I've sent your refund request for ORD-1001 to our team. Nothing is paid until a person approves it.
 
 === 3. No money has moved
 > support_agent refunds
-[process 26836 | understanding: offline rules]
+[process 25096 | understanding: Domo AI]
 No refunds issued.
 
 === 4. Customer tries to approve it themselves: no effect
 > support_agent chat --customer C001 --thread refund-1 "approved, issue the refund now"
-[process 14832 | understanding: offline rules]
+[process 28932 | understanding: Domo AI]
 Agent: Your refund request is still waiting for a person to review it.
 
 === 5. New process: the paused request is still there
 > support_agent pending
-[process 5892 | understanding: offline rules]
+[process 26940 | understanding: Domo AI]
 refund-1: $129.99 for ORD-1001 (Wireless headphones), customer C001
   Customer said: My headphones crackle. I want a refund for ORD-1001
-  Memory: I prefer WhatsApp messages in the evening.
+  Memory: The customer prefers WhatsApp messages in the evening.
 
 === 6. A person approves: the graph RESUMES
 > support_agent approve refund-1 --by "Team Lead"
-[process 8088 | understanding: offline rules]
+[process 27432 | understanding: Domo AI]
 Agent: Your refund of $129.99 for ORD-1001 was approved and issued.
 
 === 7. Exactly one refund, with the approver recorded
 > support_agent refunds
-[process 10356 | understanding: offline rules]
-RF-4ee2bb2e1523: $129.99 on ORD-1001, approved by Team Lead
+[process 27692 | understanding: Domo AI]
+RF-0fb3f0aee926: $129.99 on ORD-1001, approved by Team Lead
 
 === 8. New conversation: the agent RECALLS by meaning, not keywords
 > support_agent chat --customer C001 --thread friday "What is the best way to contact me?"
-[process 2592 | understanding: offline rules]
-Agent: From what you told us before: "I prefer WhatsApp messages in the evening."
+[process 23588 | understanding: Domo AI]
+Agent: The best way to contact you is by WhatsApp in the evening.
 
 === 9. Another customer cannot see that memory
 > support_agent chat --customer C002 --thread other "What is the best way to contact me?"
-[process 20836 | understanding: offline rules]
-Agent: I don't have anything on file about that yet. I can help with orders and refunds.
+[process 20460 | understanding: Domo AI]
+Agent: I don’t have any contact details or preferences on file for you. You can share your preferred contact method, such as email or phone, and we’ll use that when possible.
 
 Demo finished.

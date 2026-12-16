@@ -8,6 +8,7 @@ import os
 import re
 import sys
 from dataclasses import dataclass, field
+from urllib.parse import urlparse
 
 import httpx
 
@@ -88,19 +89,19 @@ class DomoLLM:
 
     def __init__(
         self,
-        instance: str,
-        token: str,
+        base_url: str,
+        api_key: str,
         model: str | None = None,
         transport: httpx.BaseTransport | None = None,
     ):
-        host = re.sub(r"^https?://", "", instance.strip()).split("/")[0]
-        host = host.removesuffix(".domo.com")
-        if not re.fullmatch(r"[A-Za-z0-9-]+", host):
-            raise ValueError("DOMO_INSTANCE should look like 'acme' or 'acme.domo.com'.")
-        self.url = f"https://{host}.domo.com/api/ai/v1/text/generation"
+        url = urlparse(base_url.strip())
+        # Check the host so a typo cannot send the key somewhere else.
+        if url.scheme != "https" or not (url.hostname or "").endswith(".domo.com"):
+            raise ValueError("DOMO_BASE_URL should look like https://your-company.domo.com/api")
+        self.url = f"https://{url.hostname}/api/ai/v1/text/generation"
         self.model = model
         self.client = httpx.Client(
-            headers={"X-DOMO-Developer-Token": token}, timeout=60, transport=transport
+            headers={"X-DOMO-Developer-Token": api_key}, timeout=60, transport=transport
         )
 
     def _generate(self, system: str, text: str) -> str:
@@ -165,9 +166,9 @@ class WithFallback:
 
 
 def llm_from_env():
-    instance, token = os.getenv("DOMO_INSTANCE"), os.getenv("DOMO_DEVELOPER_TOKEN")
-    if instance and token:
-        return WithFallback(DomoLLM(instance, token, os.getenv("DOMO_MODEL") or None))
-    if instance or token:
-        raise ValueError("Set both DOMO_INSTANCE and DOMO_DEVELOPER_TOKEN, or neither.")
+    url, key = os.getenv("DOMO_BASE_URL"), os.getenv("DOMO_API_KEY")
+    if url and key:
+        return WithFallback(DomoLLM(url, key, os.getenv("DOMO_MODEL") or None))
+    if url or key:
+        raise ValueError("Set both DOMO_BASE_URL and DOMO_API_KEY, or neither.")
     return RuleLLM()

@@ -13,9 +13,7 @@ cannot pay a refund until a person approves it. A waiting refund survives a rest
 | Resumes after a restart | Met | Every demo step is a new process; tests under "Resumes after a restart" |
 | Recalls the customer | Met | Demo steps 8-9; tests under "Memory" |
 
-See the [recorded demo output](docs/demo-output.txt). It was recorded with the offline
-rules. The Domo AI connection is tested against simulated responses only and has not yet
-been run against a live Domo instance.
+See the [recorded demo output](docs/demo-output.txt), run live with Domo AI as the language model.
 
 ## Run it
 
@@ -29,7 +27,7 @@ py -3.12 -m venv .venv
 ```
 
 No API key is needed. To use Domo AI to understand messages, copy `.env.example` to `.env`
-and fill in your instance and developer token. If a Domo call fails, the agent prints a
+and fill in your Domo URL and API key. If a Domo call fails, the agent prints a
 warning and uses the offline rules for that step.
 
 To try it by hand:
