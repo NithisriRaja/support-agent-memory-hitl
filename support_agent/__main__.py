@@ -27,6 +27,8 @@ def main() -> int:
         decide.add_argument("--by", required=True, help="reviewer's name")
         decide.add_argument("--note", default="")
     commands.add_parser("refunds", help="list refunds actually issued")
+    serve = commands.add_parser("serve", help="open the chat page in your browser")
+    serve.add_argument("--port", type=int, default=8765)
     recover = commands.add_parser("recover", help="continue a run that crashed")
     recover.add_argument("thread")
     args = parser.parse_args()
@@ -44,7 +46,11 @@ def main() -> int:
 
 
 def run(args: argparse.Namespace, service: SupportService) -> None:
-    if args.command == "chat":
+    if args.command == "serve":
+        from .web import serve
+
+        serve(service, args.port)
+    elif args.command == "chat":
         print("Agent:", service.send(args.customer, args.thread, args.message)["reply"])
     elif args.command in ("approve", "reject"):
         print("Agent:", service.decide(args.thread, args.command, args.by, args.note)["reply"])

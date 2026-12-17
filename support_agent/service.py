@@ -53,6 +53,7 @@ class SupportService:
             return {
                 "status": "waiting",
                 "reply": "Your refund request is still waiting for a person to review it.",
+                "saved": False,  # neither message is part of the conversation
             }
         self.graph.invoke(
             {
@@ -64,6 +65,20 @@ class SupportService:
             config,
         )
         return self._result(config)
+
+    def conversation(self, customer_id: str, thread_id: str) -> list[dict]:
+        """The messages of one conversation, for display."""
+        config = self._config(thread_id)
+        snapshot = self.graph.get_state(config)
+        if snapshot.values.get("customer_id", customer_id) != customer_id:
+            raise PermissionError("This conversation belongs to another customer.")
+        messages = [
+            {"role": "customer" if m.type == "human" else "agent", "text": m.text}
+            for m in snapshot.values.get("messages", [])
+        ]
+        if snapshot.interrupts:
+            messages.append({"role": "agent", "text": self._result(config)["reply"]})
+        return messages
 
     def pending(self) -> list[dict]:
         """Staff side: refunds waiting for a decision, read from saved checkpoints."""

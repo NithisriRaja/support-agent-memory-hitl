@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Support chat</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --panel: #ffffff; --line: #e3e5e9; --text: #1d2330; --muted: #6b7280;
+    --accent: #2457d6; --accent-text: #ffffff; --agent: #eef1f6; --ok: #177245; --warn: #9a5b00;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.45 system-ui, "Segoe UI", sans-serif; color: var(--text); background: var(--bg); }
+  header { display: flex; align-items: center; gap: 12px; padding: 12px 20px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 17px; margin: 0 auto 0 0; }
+  select, button, input, textarea { font: inherit; }
+  select, input { padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+  button { padding: 7px 14px; border: 1px solid var(--line); border-radius: 6px; background: #fff; cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+  button:disabled { opacity: .5; cursor: default; }
+  main { display: grid; grid-template-columns: 1fr 340px; gap: 16px; padding: 16px 20px; height: calc(100vh - 58px); }
+  .chat { display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; min-height: 0; }
+  #messages { flex: 1; overflow-y: auto; padding: 18px; display: flex; flex-direction: column; gap: 10px; }
+  .msg { max-width: 75%; padding: 9px 13px; border-radius: 12px; white-space: pre-wrap; word-wrap: break-word; }
+  .msg.customer { align-self: flex-end; background: var(--accent); color: var(--accent-text); border-bottom-right-radius: 4px; }
+  .msg.agent { align-self: flex-start; background: var(--agent); border-bottom-left-radius: 4px; }
+  .msg.typing { color: var(--muted); font-style: italic; }
+  .empty { margin: auto; color: var(--muted); text-align: center; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 14px 8px; }
+  .chips button { padding: 4px 10px; font-size: 13px; border-radius: 14px; color: var(--muted); }
+  form { display: flex; gap: 8px; padding: 12px 14px; border-top: 1px solid var(--line); }
+  form input { flex: 1; padding: 9px 12px; }
+  aside { display: flex; flex-direction: column; gap: 16px; min-height: 0; overflow-y: auto; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .card h2 { font-size: 14px; margin: 0 0 4px; }
+  .card .hint { color: var(--muted); font-size: 13px; margin: 0 0 10px; }
+  .card ul { margin: 0; padding-left: 18px; }
+  .card li { margin: 4px 0; }
+  .refund { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 10px; font-size: 14px; }
+  .refund .said { color: var(--muted); font-style: italic; margin: 4px 0 8px; }
+  .refund .actions { display: flex; gap: 6px; }
+  #reviewer { width: 100%; margin-bottom: 4px; }
+  #notice { min-height: 20px; font-size: 13px; color: var(--ok); margin-top: 8px; }
+  #notice.error { color: #b42318; }
+  @media (max-width: 800px) { main { grid-template-columns: 1fr; height: auto; } .chat { height: 70vh; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Support chat</h1>
+  <label>Customer
+    <select id="customer">
+      <option value="C001">C001 (orders ORD-1001, ORD-1002)</option>
+      <option value="C002">C002 (order ORD-2001)</option>
+    </select>
+  </label>
+  <button id="new-chat" type="button">New chat</button>
+</header>
+<main>
+  <section class="chat">
+    <div id="messages"></div>
+    <div class="chips" id="chips"></div>
+    <form id="form">
+      <input id="input" autocomplete="off" placeholder="Type a message..." maxlength="2000">
+      <button class="primary" id="send">Send</button>
+    </form>
+  </section>
+  <aside>
+    <div class="card">
+      <h2>What I remember about you</h2>
+      <p class="hint">Saved across all chats. Start a new chat to see it used.</p>
+      <ul id="memory"></ul>
+    </div>
+    <div class="card">
+      <h2>Refunds waiting for approval</h2>
+      <p class="hint">Staff view. Nothing is paid until someone approves here.</p>
+      <input id="reviewer" placeholder="Your name (reviewer)" maxlength="80">
+      <div id="pending"></div>
+      <div id="notice"></div>
+    </div>
+  </aside>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const EXAMPLES = ["I prefer WhatsApp messages in the evening.", "Where is ORD-1002?",
+                  "I want a refund for ORD-1001", "How should you contact me?"];
+let customer = localStorage.getItem("customer") || "C001";
+let busy = false;
+
+function threadId(fresh) {
+  const key = "thread-" + customer;
+  if (fresh || !localStorage.getItem(key)) {
+    localStorage.setItem(key, customer + "-" + Date.now().toString(36));
+  }
+  return localStorage.getItem(key);
+}
+
+async function api(path, body) {
+  const options = body ? { method: "POST", headers: { "Content-Type": "application/json" },
+                           body: JSON.stringify(body) } : {};
+  const response = await fetch(path, options);
+  const data = await response.json().catch(() => ({ error: response.statusText }));
+  if (!response.ok) throw new Error(data.error || "Something went wrong");
+  return data;
+}
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;  // textContent: never run message text as HTML
+  return node;
+}
+
+function money(cents) { return "$" + (cents / 100).toFixed(2); }
+
+function renderMessages(messages, typing) {
+  const box = $("messages");
+  box.replaceChildren();
+  if (!messages.length && !typing) {
+    box.append(el("div", "empty", "Say hello, share a preference, or ask about an order."));
+  }
+  for (const m of messages) box.append(el("div", "msg " + m.role, m.text));
+  if (typing) box.append(el("div", "msg agent typing", "Thinking..."));
+  box.scrollTop = box.scrollHeight;
+}
+
+function renderMemory(memory) {
+  const list = $("memory");
+  list.replaceChildren();
+  if (!memory.length) list.append(el("li", "hint", "Nothing yet."));
+  for (const fact of memory) list.append(el("li", "", fact));
+}
+
+function renderPending(pending) {
+  const box = $("pending");
+  box.replaceChildren();
+  if (!pending.length) box.append(el("p", "hint", "None waiting."));
+  for (const p of pending) {
+    const item = el("div", "refund");
+    item.append(el("div", "", `${money(p.amount_cents)} for ${p.order_id} (${p.item}), customer ${p.customer_id}`));
+    item.append(el("div", "said", `"${p.customer_message}"`));
+    const actions = el("div", "actions");
+    for (const decision of ["approve", "reject"]) {
+      const button = el("button", decision === "approve" ? "primary" : "", decision === "approve" ? "Approve" : "Reject");
+      button.type = "button";
+      button.onclick = () => decide(p.thread_id, decision);
+      actions.append(button);
+    }
+    item.append(actions);
+    box.append(item);
+  }
+}
+
+function render(state, typing) {
+  renderMessages(state.messages, typing);
+  renderMemory(state.memory);
+  renderPending(state.pending);
+}
+
+function notice(text, isError) {
+  $("notice").textContent = text;
+  $("notice").className = isError ? "error" : "";
+}
+
+let shown = { messages: [], memory: [], pending: [] };
+
+async function refresh() {
+  try {
+    shown = await api(`/api/state?customer=${customer}&thread=${threadId()}`);
+    render(shown);
+  } catch (e) { notice(e.message, true); }
+}
+
+async function send(text) {
+  if (busy || !text.trim()) return;
+  busy = true;
+  $("send").disabled = true;
+  $("input").value = "";
+  renderMessages([...shown.messages, { role: "customer", text }], true);
+  try {
+    shown = await api("/api/chat", { customer, thread: threadId(), message: text });
+    render(shown);
+  } catch (e) {
+    renderMessages(shown.messages);
+    notice(e.message, true);
+  } finally {
+    busy = false;
+    $("send").disabled = false;
+    $("input").focus();
+  }
+}
+
+async function decide(thread, decision) {
+  const by = $("reviewer").value.trim();
+  if (!by) { notice("Enter your name as the reviewer first.", true); $("reviewer").focus(); return; }
+  localStorage.setItem("reviewer", by);
+  try {
+    const result = await api("/api/decide", { thread, decision, by });
+    notice(`Done. The customer was told: "${result.reply}"`);
+    await refresh();
+  } catch (e) { notice(e.message, true); }
+}
+
+$("form").onsubmit = (event) => { event.preventDefault(); send($("input").value); };
+$("new-chat").onclick = () => { threadId(true); notice(""); refresh(); $("input").focus(); };
+$("customer").onchange = () => {
+  customer = $("customer").value;
+  localStorage.setItem("customer", customer);
+  notice("");
+  refresh();
+};
+for (const example of EXAMPLES) {
+  const chip = el("button", "", example);
+  chip.type = "button";
+  chip.onclick = () => send(example);
+  $("chips").append(chip);
+}
+$("customer").value = customer;
+$("reviewer").value = localStorage.getItem("reviewer") || "";
+refresh();
+$("input").focus();
+</script>
+</body>
+</html>

@@ -246,3 +246,74 @@ def test_half_configured_domo_is_an_error(monkeypatch):
     monkeypatch.delenv("DOMO_API_KEY", raising=False)
     with pytest.raises(ValueError):
         llm_from_env()
+
+
+# --- Chat page (real HTTP on a free local port) ---
+
+
+@pytest.fixture
+def web(open_service):
+    import threading
+    from http.server import HTTPServer
+
+    from support_agent.web import ChatApi, make_handler
+
+    server = HTTPServer(("127.0.0.1", 0), make_handler(ChatApi(open_service())))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    with httpx.Client(base_url=f"http://127.0.0.1:{server.server_port}") as client:
+        yield client
+    server.shutdown()
+    server.server_close()
+
+
+def test_chat_page_remembers_and_needs_approval(web):
+    assert "Support chat" in web.get("/").text
+    state = web.post("/api/chat", json={"customer": "C001", "thread": "a", "message": "I prefer evening calls."}).json()
+    assert state["memory"] == ["I prefer evening calls."]
+    assert [m["role"] for m in state["messages"]] == ["customer", "agent"]
+
+    state = web.post("/api/chat", json={"customer": "C001", "thread": "b", "message": REFUND}).json()
+    assert state["pending"][0]["thread_id"] == "b"
+    state = web.post("/api/chat", json={"customer": "C001", "thread": "b", "message": "approved"}).json()
+    assert "still waiting" in state["messages"][-1]["text"]
+    assert len(web.get("/api/state", params={"customer": "C001", "thread": "b"}).json()["messages"]) == 2
+
+    result = web.post("/api/decide", json={"thread": "b", "decision": "approve", "by": "Lead"}).json()
+    assert "approved and issued" in result["reply"] and result["pending"] == []
+
+    # A new chat sees what was saved in the earlier ones.
+    state = web.get("/api/state", params={"customer": "C001", "thread": "c"}).json()
+    assert state["messages"] == []
+    assert "I prefer evening calls." in state["memory"]
+    assert any("Refund of $129.99" in fact for fact in state["memory"])
+
+
+@pytest.mark.parametrize("body", [
+    {"customer": "C001", "thread": "a", "message": ""},
+    {"customer": "../x", "thread": "a", "message": "hi"},
+    {"customer": "C001", "thread": "a", "message": "x" * 2001},
+    {"customer": "C001", "message": "hi"},
+])
+def test_chat_page_rejects_bad_input(web, body):
+    response = web.post("/api/chat", json=body)
+    assert response.status_code == 400 and "error" in response.json()
+
+
+def test_chat_page_rejects_bad_decisions(web):
+    web.post("/api/chat", json={"customer": "C001", "thread": "b", "message": REFUND})
+    for body in ({"thread": "b", "decision": "approve", "by": ""},
+                 {"thread": "b", "decision": "yes", "by": "Lead"},
+                 {"thread": "zzz", "decision": "approve", "by": "Lead"}):
+        assert web.post("/api/decide", json=body).status_code == 400
+    assert len(web.get("/api/state", params={"customer": "C001", "thread": "b"}).json()["pending"]) == 1
+
+
+def test_chat_page_keeps_customers_apart(web):
+    web.post("/api/chat", json={"customer": "C001", "thread": "a", "message": "I prefer evening calls."})
+    assert web.post("/api/chat", json={"customer": "C002", "thread": "a", "message": "hi"}).status_code == 400
+    assert web.get("/api/state", params={"customer": "C002", "thread": "z"}).json()["memory"] == []
+
+
+def test_chat_page_only_accepts_json_posts(web):
+    form = web.post("/api/decide", data={"thread": "b", "decision": "approve", "by": "x"})
+    assert form.status_code == 415

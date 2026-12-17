@@ -44,10 +44,12 @@ def build_graph(llm, memory: CustomerMemory, ledger: Ledger, checkpointer):
         return Command(goto=worker, update={"request": dict(vars(parsed))})
 
     def general_agent(state: State) -> dict:
-        request = state["request"]
-        if request["intent"] == "remember" and request["facts"]:
-            return say("Thanks, I'll remember that.")
-        return say(llm.answer(state["messages"][-1].text, state["memories"]))
+        *earlier, message = state["messages"]
+        history = [
+            f"{'Customer' if m.type == 'human' else 'Agent'}: {m.text}" for m in earlier[-6:]
+        ]
+        memories = [*state["memories"], *state["request"]["facts"]]
+        return say(llm.answer(message.text, memories, history))
 
     def order_agent(state: State) -> dict:
         order_id = state["request"]["order_id"]

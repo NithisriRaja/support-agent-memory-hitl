@@ -30,7 +30,18 @@ No API key is needed. To use Domo AI to understand messages, copy `.env.example`
 and fill in your Domo URL and API key. If a Domo call fails, the agent prints a
 warning and uses the offline rules for that step.
 
-To try it by hand:
+### Chat in your browser
+
+```powershell
+.venv\Scripts\python -m support_agent serve
+```
+
+This opens a chat page at http://127.0.0.1:8765, on this computer only. Chat as a customer on the
+left. The right side shows what the agent remembers about you, and the refunds waiting for approval,
+which you can approve or reject as staff. Click **New chat** to check that it remembers you.
+Press Ctrl+C in the terminal to stop it.
+
+To try it from the command line instead:
 
 ```powershell
 .venv\Scripts\python -m support_agent chat --customer C001 --thread t1 "Refund ORD-1001 please"

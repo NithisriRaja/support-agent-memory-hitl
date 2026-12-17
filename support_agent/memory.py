@@ -45,6 +45,12 @@ class CustomerMemory:
         key = hashlib.sha256(text.strip().lower().encode()).hexdigest()[:32]
         self.store.put(self._namespace(customer_id), key, {"text": text.strip()})
 
+    def all(self, customer_id: str) -> list[str]:
+        """Everything remembered about the customer, newest first."""
+        items = self.store.search(self._namespace(customer_id), limit=100)
+        items.sort(key=lambda item: item.updated_at, reverse=True)
+        return [item.value["text"] for item in items]
+
     def recall(self, customer_id: str, query: str, limit: int = 3) -> list[str]:
         """The customer's facts closest in meaning to the query, best first."""
         hits = self.store.search(self._namespace(customer_id), query=query, limit=limit)
